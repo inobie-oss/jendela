@@ -1,0 +1,50 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Siapkan source (otomatis unzip kalau yang diunggah berupa zip)
+        run: |
+          if [ ! -f gradlew ]; then
+            mkdir -p _src
+            unzip -q -o ./*.zip -d _src
+          fi
+          GRADLEW=$(find . -name gradlew -not -path "*/node_modules/*" | head -1)
+          echo "PROJ=$(dirname "$GRADLEW")" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: ${{ env.PROJ }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Ganti nama APK
+        run: cp "$PROJ/app/build/outputs/apk/debug/app-debug.apk" JendelaMengambang.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JendelaMengambang-apk
+          path: JendelaMengambang.apk
+
+      - name: Buat Release (APK bisa diunduh langsung)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" JendelaMengambang.apk \
+            --title "Jendela Mengambang build ${{ github.run_number }}" \
+            --notes "APK hasil build otomatis."
